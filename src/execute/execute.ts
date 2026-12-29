@@ -6,6 +6,12 @@ import { executeTransfer } from "./execute.transfer";
 import { simulateExecution } from "./execute.simulate";
 import { appendSpendEntry } from "../policy/spend-ledger.store";
 import { isExecutionSuccess } from "./execute.types";
+import {
+  validateApprovalBinding,
+  type ApprovalBindingCheck,
+} from "../approvals/approval.binding";
+import { getApprovalById, consumeApprovalRecord } from "../approvals/approval.store";
+import { canonicalJson } from "../utils/jsonStable";
 import { logger } from "../utils/logger";
 import { nowIso } from "../utils/time";
 
@@ -26,7 +32,7 @@ export async function execute(
   ctx: SolanaContext,
   input: ExecutionInput
 ): Promise<ExecutionResult> {
-  const { plan, approvalDecision, snapshotAtPlan, isSimulation } = input;
+  const { plan, approvalDecision, policyDecision, snapshotAtPlan, isSimulation } = input;
 
   logger.section(
     `Execute${isSimulation ? " (SIMULATION)" : ""}` +
@@ -34,10 +40,8 @@ export async function execute(
   );
 
   // ── 1. Approval guard ────────────────────────────────────────────────────
-  if (!approvalDecision.approved) {
-    const msg =
-      `Execution blocked: approval record says NOT approved. ` +
-      `approvedBy=${approvalDecision.approvedBy} reason="${approvalDecision.reason}"`;
+  const approvalFailure = (reason: string): ExecutionResult => {
+    const msg = `Execution blocked: ${reason}`;
     logger.error(msg);
     return {
       status: "failure",
@@ -46,6 +50,51 @@ export async function execute(
       attempts: [],
       isSimulation,
     };
+  };
+
+  const bindingCheck = validateApprovalBinding({
+    planId: plan.planId,
+    policyHash: policyDecision.policyHash,
+    decision: approvalDecision,
+  });
+  if (!bindingCheck.ok) {
+    return approvalFailure(bindingCheck.reason ?? "Approval is not valid for this plan");
+  }
+
+  if (!approvalDecision.approved) {
+    return approvalFailure(
+      `approval record says NOT approved (approvedBy=${approvalDecision.approvedBy} reason="${approvalDecision.reason}")`,
+    );
+  }
+
+  // Real executions must match a persisted approval record for this exact plan
+  // and policy snapshot. The record is consumed once, after pre-flight passes.
+  let persistedApprovalFailure: ApprovalBindingCheck | null = null;
+  if (!isSimulation) {
+    const record = getApprovalById(approvalDecision.requestId);
+    if (!record) {
+      persistedApprovalFailure = { ok: false, reason: "No persisted approval record for this request" };
+    } else {
+      const recordCheck = validateApprovalBinding({
+        planId: plan.planId,
+        policyHash: policyDecision.policyHash,
+        decision: record.decision,
+      });
+      if (!recordCheck.ok) {
+        persistedApprovalFailure = recordCheck;
+      } else if (record.request.requestId !== approvalDecision.requestId) {
+        persistedApprovalFailure = { ok: false, reason: "Approval record request ID mismatch" };
+      } else if (record.request.plan.planId !== plan.planId) {
+        persistedApprovalFailure = { ok: false, reason: "Approval record is for a different plan" };
+      } else if (record.request.policyDecision.policyHash !== policyDecision.policyHash) {
+        persistedApprovalFailure = { ok: false, reason: "Approval record is for a different policy" };
+      } else if (canonicalJson(record.request.plan) !== canonicalJson(plan)) {
+        persistedApprovalFailure = { ok: false, reason: "Approval record plan does not match the execution plan" };
+      }
+    }
+    if (persistedApprovalFailure) {
+      return approvalFailure(persistedApprovalFailure.reason ?? "Approval record check failed");
+    }
   }
 
   // ── 2. Pre-flight guard (re-validate policy + fee reserve) ───────────────
@@ -53,6 +102,9 @@ export async function execute(
     const preFlight = runPreFlightGuard(plan, snapshotAtPlan);
     if (!preFlight.ok && preFlight.failure) {
       return { ...preFlight.failure, isSimulation };
+    }
+    if (!consumeApprovalRecord(approvalDecision.requestId)) {
+      return approvalFailure("Approval record was already consumed or is no longer valid");
     }
   }
 

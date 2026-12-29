@@ -94,9 +94,9 @@ export function formatPolicySummary(policy: Policy): string {
     `  Daily spend cap   : ${(policy.dailySpendCapLamports / 1e9).toFixed(4)} SOL`,
     `  Max slippage      : ${policy.maxSlippageBps / 100}%`,
     `  Allowed actions   : ${policy.allowedActions.join(", ")}`,
-    `  Allowed mints     : ${policy.allowedMints.length === 0 ? "ALL" : policy.allowedMints.length + " listed"}`,
+    `  Allowed mints     : ${policy.allowedMints.length === 0 ? (policy.allowAnyMint ? "ALL (allowAnyMint)" : "NONE (deny-by-default)") : policy.allowedMints.length + " listed"}`,
     `  Deny mints        : ${policy.denyMints.length}`,
-    `  Allowed dests     : ${policy.allowedDestinations.length === 0 ? "ANY" : policy.allowedDestinations.length + " listed"}`,
+    `  Allowed dests     : ${policy.allowedDestinations.length === 0 ? (policy.allowAnyDestination ? "ANY (allowAnyDestination)" : "NONE (deny-by-default)") : policy.allowedDestinations.length + " listed"}`,
     `  Drawdown trigger  : ${policy.drawdownTrigger.enabled ? `enabled (${policy.drawdownTrigger.thresholdPct}% in ${policy.drawdownTrigger.windowMinutes}min → ${policy.drawdownTrigger.deRiskAction})` : "disabled"}`,
     `  Approval required : overLamports=${policy.requireApprovalIf.overLamports ? (policy.requireApprovalIf.overLamports / 1e9).toFixed(4) + " SOL" : "none"}, newMint=${policy.requireApprovalIf.newMint ?? false}, riskScore>${policy.requireApprovalIf.riskScoreAbove ?? "N/A"}`,
   ];

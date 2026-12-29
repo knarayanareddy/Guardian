@@ -21,30 +21,62 @@ function normalizeMint(mint: string): string {
 }
 
 /**
- * Check if a mint is allowed under the policy.
+ * Check if a mint is allowed under the policy (deny-by-default).
  * Rules (in priority order):
- *   1. If mint is in denyMints → DENIED
- *   2. If allowedMints is empty → ALL allowed
+ *   1. Empty mint → DENIED
+ *   2. If mint is in denyMints → DENIED
  *   3. If allowedMints is non-empty → must appear in list
+ *   4. If allowedMints is empty → allowed only when allowAnyMint=true
  */
-function isMintAllowed(mint: string, policy: Policy): { allowed: boolean; reason?: string } {
+export function isMintAllowed(mint: string, policy: Policy): { allowed: boolean; reason?: string } {
+  if (typeof mint !== "string" || mint.trim() === "") {
+    return { allowed: false, reason: "Mint is empty" };
+  }
   const normalized = normalizeMint(mint);
 
   if (policy.denyMints.map(normalizeMint).includes(normalized)) {
     return { allowed: false, reason: `Mint ${mint} is on the deny list` };
   }
 
-  if (policy.allowedMints.length === 0) {
-    return { allowed: true };
+  if (policy.allowedMints.length > 0) {
+    if (policy.allowedMints.map(normalizeMint).includes(normalized)) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Mint ${mint} is not in allowedMints`,
+    };
   }
 
-  if (policy.allowedMints.map(normalizeMint).includes(normalized)) {
+  if (policy.allowAnyMint === true) {
     return { allowed: true };
   }
-
   return {
     allowed: false,
-    reason: `Mint ${mint} is not in allowedMints and allowedMints is non-empty`,
+    reason: `allowedMints is empty and allowAnyMint is false (deny-by-default)`,
+  };
+}
+
+/** Transfer destinations are deny-by-default unless explicitly opened up. */
+export function isDestinationAllowed(
+  destination: string,
+  policy: Policy,
+): { allowed: boolean; reason?: string } {
+  if (typeof destination !== "string" || destination.trim() === "") {
+    return { allowed: false, reason: "Destination address is empty" };
+  }
+  if (policy.allowedDestinations.length > 0) {
+    return policy.allowedDestinations.includes(destination)
+      ? { allowed: true }
+      : {
+          allowed: false,
+          reason: `Destination ${destination} is not in allowedDestinations whitelist`,
+        };
+  }
+  if (policy.allowAnyDestination === true) return { allowed: true };
+  return {
+    allowed: false,
+    reason: "allowedDestinations is empty and allowAnyDestination is false (deny-by-default)",
   };
 }
 
@@ -155,8 +187,8 @@ export function checkSwap(input: CheckSwapInput): PolicyDecision {
     }
 
     if (thresh.newMint === true) {
-      const fromNew = policy.allowedMints.length > 0 && !policy.allowedMints.map(m => m.toString()).includes(normalizeMint(input.fromMint));
-      const toNew = policy.allowedMints.length > 0 && !policy.allowedMints.map(m => m.toString()).includes(normalizeMint(input.toMint));
+      const fromNew = !policy.allowedMints.map((m) => normalizeMint(m.toString())).includes(normalizeMint(input.fromMint));
+      const toNew = !policy.allowedMints.map((m) => normalizeMint(m.toString())).includes(normalizeMint(input.toMint));
       if (fromNew || toNew) {
         approvalReasons.push(`Mint not in explicit allowedMints list (fromMint=${input.fromMint}, toMint=${input.toMint})`);
       }
@@ -212,14 +244,13 @@ export function checkTransfer(input: CheckTransferInput): PolicyDecision {
     violations.push({ rule: "mint", detail: mintCheck.reason ?? "mint denied" });
   }
 
-  // 3) Destination allowed?
-  if (policy.allowedDestinations.length > 0) {
-    if (!policy.allowedDestinations.includes(input.destinationAddress)) {
-      violations.push({
-        rule: "allowedDestinations",
-        detail: `Destination ${input.destinationAddress} is not in allowedDestinations whitelist`,
-      });
-    }
+  // 3) Destination allowed? (deny-by-default unless explicitly opened up)
+  const destinationCheck = isDestinationAllowed(input.destinationAddress, policy);
+  if (!destinationCheck.allowed) {
+    violations.push({
+      rule: "allowedDestinations",
+      detail: destinationCheck.reason ?? `Destination ${input.destinationAddress} is not allowed`,
+    });
   }
 
   // 4) Single action size
@@ -249,8 +280,8 @@ export function checkTransfer(input: CheckTransferInput): PolicyDecision {
       );
     }
 
-    if (thresh.newMint === true && policy.allowedMints.length > 0) {
-      const mintNew = !policy.allowedMints.map(m => m.toString()).includes(normalizeMint(input.mint));
+    if (thresh.newMint === true) {
+      const mintNew = !policy.allowedMints.map((m) => normalizeMint(m.toString())).includes(normalizeMint(input.mint));
       if (mintNew) {
         approvalReasons.push(`Mint ${input.mint} not in explicit allowedMints list`);
       }

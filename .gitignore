@@ -1,10 +1,12 @@
 data/cache/
 node_modules/
 dist/
+coverage/
 .env
 *.log
+*_output.txt
+debug_output.txt
+full_tsc_output.txt
 agent-keypair.json
 data/daemon-state.json
-*.log
 .DS_Store
-node_modules

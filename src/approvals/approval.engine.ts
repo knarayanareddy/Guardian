@@ -10,6 +10,7 @@ import type { WalletSnapshot } from "../state/snapshot.schema";
 import type { RiskReport } from "../risk/risk.types";
 import { loadConfig } from "../config/loadConfig";
 import { appendApprovalRecord } from "./approval.store";
+import { approvalExpiry, type ApprovalDecisionBinding } from "./approval.binding";
 import { formatApprovalRequest, formatApprovalOneLiner } from "./approval.format";
 import { promptHumanApproval } from "./approval.cli";
 import { logger } from "../utils/logger";
@@ -95,10 +96,19 @@ function buildRequest(params: {
 
 // ── Auto decisions ─────────────────────────────────────────────────────────
 
-function autoApproved(requestId: string): ApprovalDecision {
+function bindingFor(request: { plan: Plan; policyDecision: PolicyDecision }): ApprovalDecisionBinding {
+  return {
+    planId: request.plan.planId,
+    policyHash: request.policyDecision.policyHash,
+    expiresAt: approvalExpiry(),
+  };
+}
+
+function autoApproved(requestId: string, binding: ApprovalDecisionBinding): ApprovalDecision {
   return {
     requestId,
     decidedAt: nowIso(),
+    ...binding,
     routing: "auto_approved",
     approved: true,
     reason: "Policy status ALLOWED and approvalMode=policyOnly",
@@ -106,11 +116,12 @@ function autoApproved(requestId: string): ApprovalDecision {
   };
 }
 
-function autoDenied(requestId: string, policyDecision: PolicyDecision): ApprovalDecision {
+function autoDenied(requestId: string, policyDecision: PolicyDecision, binding: ApprovalDecisionBinding): ApprovalDecision {
   const reasons = policyDecision.violations.map((v) => v.detail).join("; ");
   return {
     requestId,
     decidedAt: nowIso(),
+    ...binding,
     routing: "auto_denied",
     approved: false,
     reason: `Policy DENIED: ${reasons}`,
@@ -118,11 +129,12 @@ function autoDenied(requestId: string, policyDecision: PolicyDecision): Approval
   };
 }
 
-function autoYolo(requestId: string): ApprovalDecision {
+function autoYolo(requestId: string, binding: ApprovalDecisionBinding): ApprovalDecision {
   logger.warn("YOLO mode: skipping approval prompt (devnet only).");
   return {
     requestId,
     decidedAt: nowIso(),
+    ...binding,
     routing: "yolo",
     approved: true,
     reason: "approvalMode=never (YOLO devnet mode)",
@@ -130,10 +142,11 @@ function autoYolo(requestId: string): ApprovalDecision {
   };
 }
 
-function autoNoAction(requestId: string, plan: Plan): ApprovalDecision {
+function autoNoAction(requestId: string, plan: Plan, binding: ApprovalDecisionBinding): ApprovalDecision {
   return {
     requestId,
     decidedAt: nowIso(),
+    ...binding,
     routing: "no_action_needed",
     approved: false, // false because there's nothing to execute
     reason: `Plan actionType="${plan.actionType}" — no on-chain action required`,
@@ -155,18 +168,20 @@ async function seekHumanApproval(request: ApprovalRequest): Promise<ApprovalDeci
     timeoutSeconds: 120,
   });
 
-  return humanDecisionToApprovalDecision(request.requestId, decision);
+  return humanDecisionToApprovalDecision(request.requestId, decision, bindingFor(request));
 }
 
 function humanDecisionToApprovalDecision(
   requestId: string,
-  decision: HumanDecision
+  decision: HumanDecision,
+  binding: ApprovalDecisionBinding
 ): ApprovalDecision {
   switch (decision) {
     case "approved":
       return {
         requestId,
         decidedAt: nowIso(),
+        ...binding,
         routing: "needs_human",
         humanDecision: "approved",
         approved: true,
@@ -178,6 +193,7 @@ function humanDecisionToApprovalDecision(
       return {
         requestId,
         decidedAt: nowIso(),
+        ...binding,
         routing: "needs_human",
         humanDecision: "rejected",
         approved: false,
@@ -189,6 +205,7 @@ function humanDecisionToApprovalDecision(
       return {
         requestId,
         decidedAt: nowIso(),
+        ...binding,
         routing: "needs_human",
         humanDecision: "aborted",
         approved: false,
@@ -242,29 +259,30 @@ export async function requestApproval(params: {
   const request = buildRequest({ plan, policyDecision, snapshot, riskReport, routing });
 
   // ── 3. Route ───────────────────────────────────────────────────────────────
+  const binding = bindingFor(request);
   let decision: ApprovalDecision;
 
   switch (routing) {
     case "auto_approved": {
-      decision = autoApproved(request.requestId);
+      decision = autoApproved(request.requestId, binding);
       logger.success(formatApprovalOneLiner(true, decision.reason, decision.approvedBy));
       break;
     }
 
     case "auto_denied": {
-      decision = autoDenied(request.requestId, policyDecision);
+      decision = autoDenied(request.requestId, policyDecision, binding);
       logger.error(formatApprovalOneLiner(false, decision.reason, decision.approvedBy));
       break;
     }
 
     case "yolo": {
-      decision = autoYolo(request.requestId);
+      decision = autoYolo(request.requestId, binding);
       logger.warn(formatApprovalOneLiner(true, decision.reason, decision.approvedBy));
       break;
     }
 
     case "no_action_needed": {
-      decision = autoNoAction(request.requestId, plan);
+      decision = autoNoAction(request.requestId, plan, binding);
       logger.info(formatApprovalOneLiner(false, decision.reason, decision.approvedBy));
       break;
     }

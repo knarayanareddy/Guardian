@@ -49,6 +49,8 @@ src/utils/           logger, time, jsonStable, scanPromptInjection
 - @solana/spl-memo (for memo program id + instruction)
 - ai + @ai-sdk/openai (Vercel AI SDK for LLM calls)
 - zod (all schema validation)
+- vitest (root test runner; tests live in `tests/`)
+- isomorphic-dompurify (dashboard Markdown sanitization)
 - commander (CLI)
 - chalk + ora (terminal UX)
 - fast-json-stable-stringify (canonical JSON for hashing)
@@ -56,7 +58,7 @@ src/utils/           logger, time, jsonStable, scanPromptInjection
 
 ## Environment
 - Target: Solana devnet only in MVP
-- Node: >= 20
+- Node: >= 22.12
 - Runtime: ts-node for development
 
 ## Do not

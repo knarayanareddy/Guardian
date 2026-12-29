@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Guardian Dashboard
 
-## Getting Started
+Next.js command center for Guardian. It reads policy, spend ledger, runs, and wiki data from the sibling `../data` and `../wiki` directories.
 
-First, run the development server:
+## Run locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run dev -- -p 3001
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3001.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Production build check:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run typecheck
+npm run build
+npm run start -- -p 3001
+```
 
-## Learn More
+## Environment
 
-To learn more about Next.js, take a look at the following resources:
+| Variable | Purpose |
+|---|---|
+| `GUARDIAN_SHOWCASE_MODE=true` | Use simulated portfolio values without reading `../agent-keypair.json` or calling RPC. |
+| `SOLANA_RPC_URL` | Solana RPC endpoint used by `/api/stats` (defaults to devnet). |
+| `GUARDIAN_DASHBOARD_TOKEN` | Optional bearer token required for `POST /api/policy`. When unset, same-origin and request-marker checks still apply. |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## API routes
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `GET /api/stats` — public key, balance, spend totals, network. Never returns secret key bytes.
+- `GET /api/policy` — current policy JSON. `POST /api/policy` validates the policy schema, writes atomically, and requires the `x-guardian-request: dashboard` header (plus bearer token if configured).
+- `GET /api/activity` — recent ledger and run entries.
+- `GET /api/wiki/list`, `GET /api/wiki/content?path=...` — wiki files restricted to `../wiki` with symlink and traversal checks.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The Observability view embeds `http://localhost:8080` when the optional SigNoz compose stack in `../observability/signoz` is running.

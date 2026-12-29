@@ -19,6 +19,8 @@ import { logger } from "../utils/logger";
 import { makeRunId, nowIso } from "../utils/time";
 import type { Plan } from "../planner/plan.schema";
 import type { ApprovalDecision } from "../approvals/approval.types";
+import { approvalExpiry } from "../approvals/approval.binding";
+import type { PolicyDecision } from "../policy/policy.engine.types";
 import { processReceipt } from "../receipts/receipt.process";
 import { savePendingReceipt, clearPendingReceipt } from "../receipts/pending.store";
 
@@ -38,10 +40,13 @@ export interface RunCommandOpts {
   };
 }
 
-function buildDryRunApprovalDecision(): ApprovalDecision {
+function buildDryRunApprovalDecision(plan: Plan, policyDecision: PolicyDecision): ApprovalDecision {
   return {
     requestId: "dry-run-auto",
     decidedAt: nowIso(),
+    planId: plan.planId,
+    policyHash: policyDecision.policyHash,
+    expiresAt: approvalExpiry(),
     routing: "yolo",
     approved: true,
     reason: "Dry run — simulation only, no real chain interaction",
@@ -192,7 +197,7 @@ export async function runOnce(opts: RunCommandOpts): Promise<RunOutcome> {
 
     if (isDryRun) {
       logger.info(chalk.magenta("DRY RUN: Auto-approving for simulation"));
-      approvalDecision = buildDryRunApprovalDecision();
+      approvalDecision = buildDryRunApprovalDecision(plan, policyDecision);
     } else {
       const approvalResult = await requestApproval({ plan, policyDecision, snapshot, riskReport });
       approvalDecision = approvalResult.decision;
