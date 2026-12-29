@@ -113,7 +113,12 @@ export const PolicySchema = z.object({
     .default(["swap", "transfer"]),
 
   // Triggers
-  drawdownTrigger: DrawdownTriggerConfigSchema.default({}),
+  drawdownTrigger: DrawdownTriggerConfigSchema.default({
+    enabled: true,
+    windowMinutes: 30,
+    thresholdPct: 7,
+    deRiskAction: "swap_to_usdc",
+  }),
 
   // Approval thresholds
   requireApprovalIf: RequireApprovalIfSchema.default({

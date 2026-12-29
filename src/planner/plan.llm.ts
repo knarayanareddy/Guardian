@@ -1,5 +1,5 @@
 import { generateText } from "ai";
-import { OpenAI } from "@ai-sdk/openai";
+import { createOpenAI } from "@ai-sdk/openai";
 import { PlanSchema, type Plan } from "./plan.schema";
 import { buildSystemPrompt, buildUserPrompt, buildRetryPrompt } from "./plan.prompts";
 import type { WalletSnapshot } from "../state/snapshot.schema";
@@ -123,9 +123,9 @@ export async function generatePlan(params: {
 
   // Ollama is OpenAI-compatible; baseUrl points to Ollama /v1
   // apiKey can be any non-empty string for local Ollama.
-  const openai = new OpenAI({
+  const openai = createOpenAI({
     apiKey: config.llmApiKey || "ollama",
-    baseUrl: config.llmBaseUrl,
+    baseURL: config.llmBaseUrl,
   });
 
   // Prefer chat() models (Ollama strongest compatibility is /v1/chat/completions)
@@ -183,7 +183,7 @@ export async function generatePlan(params: {
         model: model as any,
         system: systemPrompt,
         prompt: currentUserPrompt,
-        maxTokens: MAX_TOKENS,
+        maxOutputTokens: MAX_TOKENS,
         temperature: TEMPERATURE,
       });
       responseText = result.text;
