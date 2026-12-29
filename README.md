@@ -180,6 +180,11 @@ uses SHA-pinned actions and runs `npm ci`, typecheck, tests and build for the ro
 project, plus a separate dashboard job that runs `npm ci`, typecheck and `next build`.
 Dependabot checks the root and dashboard npm manifests plus GitHub Actions weekly.
 
+Dependency note: the root LLM/OpenTelemetry/Zod packages are on current majors.
+`npm audit` still reports high findings from the old `solana-agent-kit` v2
+transitive tree (its nested AI agents, LangChain, SPL token and anchor packages);
+those need a separate replacement of the agent trade/transfer/price methods.
+
 ---
 
 ## 📄 License

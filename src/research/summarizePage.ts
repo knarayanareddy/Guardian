@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { generateText } from "ai";
-import { OpenAI } from "@ai-sdk/openai";
+import { createOpenAI } from "@ai-sdk/openai";
 import { loadConfig } from "../config/loadConfig";
 import { scanPromptInjection } from "../utils/scanPromptInjection";
 import { logger } from "../utils/logger";
@@ -75,9 +75,9 @@ export async function summarizePageTo5Bullets(params: {
 
   const modelName = config.browseSummaryModel || config.llmModel;
 
-  const openai = new OpenAI({
+  const openai = createOpenAI({
     apiKey: config.llmApiKey || "ollama",
-    baseUrl: config.llmBaseUrl,
+    baseURL: config.llmBaseUrl,
   });
 
   const model = openai.chat(modelName);
@@ -104,7 +104,7 @@ export async function summarizePageTo5Bullets(params: {
       model: model as any,
       system,
       prompt,
-      maxTokens: config.browseSummaryMaxTokens,
+      maxOutputTokens: config.browseSummaryMaxTokens,
       temperature: config.browseSummaryTemperature,
     });
 

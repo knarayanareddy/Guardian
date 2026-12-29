@@ -44,11 +44,18 @@ src/utils/           logger, time, jsonStable, scanPromptInjection
 - No floating promises. Always await or void explicitly.
 
 ## Key dependencies
-- solana-agent-kit v2 + @solana-agent-kit/plugin-token
+- solana-agent-kit v2.0.10 + @solana-agent-kit/plugin-token
 - @solana/web3.js (for direct RPC + memo tx construction)
 - @solana/spl-memo (for memo program id + instruction)
-- ai + @ai-sdk/openai (Vercel AI SDK for LLM calls)
-- zod (all schema validation)
+- ai v7 + @ai-sdk/openai v4 (Vercel AI SDK; uses `createOpenAI` and `maxOutputTokens`)
+- @opentelemetry/sdk-node 0.303 with resource 3.2 and OTLP HTTP exporters 0.303
+- zod v4 (all schema validation)
+
+Known dependency follow-up: the old `solana-agent-kit` v2 transitive tree
+(`@openai/agents`, `@langchain/core`, `@solana/spl-token`, `@coral-xyz/anchor`,
+`bigint-buffer`) still triggers `npm audit` high findings with no non-breaking
+upstream fix. Removing or replacing those agent methods requires a separate
+change.
 - vitest (root test runner; tests live in `tests/`)
 - isomorphic-dompurify (dashboard Markdown sanitization)
 - commander (CLI)
