@@ -2,6 +2,20 @@
 
 import { useState, useEffect } from 'react';
 import { marked } from 'marked';
+import DOMPurify from 'isomorphic-dompurify';
+
+function renderMarkdown(markdown: string): string {
+  try {
+    const rawHtml = marked.parse(markdown, { async: false, gfm: true }) as string;
+    return DOMPurify.sanitize(rawHtml, {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style'],
+      FORBID_ATTR: ['style', 'onerror', 'onclick', 'onload'],
+    });
+  } catch {
+    return '';
+  }
+}
 
 type View = 'overview' | 'activity' | 'policy' | 'approvals' | 'wiki' | 'monitoring';
 
@@ -67,18 +81,39 @@ export default function CommandCenter() {
     if (!data.error) setWikiContent(data.content);
   };
 
+  const savePolicyRequest = (token?: string) =>
+    fetch('/api/policy', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-guardian-request': 'dashboard',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(policy),
+    });
+
   const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSaving(true);
     try {
-      const res = await fetch('/api/policy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(policy)
-      });
-      if (res.ok) alert("Policy saved to disk.");
-    } catch (err) {
-      alert("Failed to save.");
+      let token = window.sessionStorage.getItem('guardian_dashboard_token') || undefined;
+      let res = await savePolicyRequest(token);
+      if (res.status === 401) {
+        const entered = window.prompt('Dashboard token (GUARDIAN_DASHBOARD_TOKEN):') || '';
+        if (entered) {
+          token = entered;
+          window.sessionStorage.setItem('guardian_dashboard_token', entered);
+          res = await savePolicyRequest(token);
+        }
+      }
+      if (res.ok) {
+        alert('Policy saved to disk.');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(`Failed to save policy: ${data.error || res.status}`);
+      }
+    } catch {
+      alert('Failed to save.');
     } finally {
       setIsSaving(false);
     }
@@ -232,7 +267,7 @@ export default function CommandCenter() {
               </aside>
               <article className="wiki-content markdown-body">
                 {selectedWikiPath ? (
-                  <div dangerouslySetInnerHTML={{ __html: marked(wikiContent) }} />
+                  <div dangerouslySetInnerHTML={{ __html: renderMarkdown(wikiContent) }} />
                 ) : (
                   <p style={{ color: 'var(--text-secondary)' }}>Select a wiki entry to view autonomous internal logs.</p>
                 )}
@@ -250,7 +285,7 @@ export default function CommandCenter() {
               title="SigNoz Dashboard"
             ></iframe>
             <p className="mono" style={{ marginTop: '1rem', color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-              Connected to SigNoz OTel Collector at http://localhost:8080
+              Optional SigNoz UI at http://localhost:8080 — requires the observability/signoz compose stack.
             </p>
           </div>
         )}

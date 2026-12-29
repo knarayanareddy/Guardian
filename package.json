@@ -10,10 +10,17 @@
     "build": "tsup src/index.ts --format cjs --dts",
     "dev": "ts-node src/index.ts",
     "guardian": "ts-node src/index.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test && npm run build",
+    "audit": "npm audit --audit-level=high"
   },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "npm@10.9.8",
   "dependencies": {
-    "@ai-sdk/openai": "^0.0.0",
+    "@ai-sdk/openai": "^0.0.72",
     "@opentelemetry/api": "^1.9.1",
     "@opentelemetry/exporter-metrics-otlp-http": "^0.214.0",
     "@opentelemetry/exporter-trace-otlp-http": "^0.214.0",
@@ -41,10 +48,17 @@
   "devDependencies": {
     "@types/bs58": "^4.0.4",
     "@types/he": "^1.2.3",
-    "@types/node": "^20.11.0",
+    "@types/node": "^22.5.0",
     "ts-node": "^10.9.2",
     "tsup": "^8.0.2",
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2",
+    "minimatch": "^11.0.30",
+    "parse5": "^8.1.1",
+    "ws": "^8.23.4"
   },
   "keywords": [
     "solana",

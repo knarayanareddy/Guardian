@@ -37,7 +37,7 @@ export const ConfigSchema = z.object({
 
   // Web search (SearXNG)
   searxngEnabled: z.boolean().default(false),
-  searxngBaseUrl: z.string().url().optional().default(""),
+  searxngBaseUrl: z.union([z.string().url(), z.literal("")]).optional().default(""),
   searxngNumResults: z.number().int().min(1).max(10).default(5),
   searxngLanguage: z.string().default("en"),
   searxngSafesearch: z.number().int().min(0).max(2).default(1),

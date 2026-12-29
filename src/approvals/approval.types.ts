@@ -46,6 +46,12 @@ export interface ApprovalDecision {
   requestId: string;
   decidedAt: string;          // ISO UTC
 
+  // Binding: execution verifies these against the plan + policy being run.
+  planId: string;
+  policyHash: string;
+  expiresAt: string;          // ISO UTC; expired approvals are rejected
+  consumedAt?: string;        // ISO UTC; set when a real execution consumes it
+
   routing: ApprovalRouting;
   humanDecision?: HumanDecision; // only set if routing === "needs_human"
 

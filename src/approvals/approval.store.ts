@@ -83,6 +83,21 @@ export function getApprovalById(requestId: string): ApprovalRecord | undefined {
   return loadApprovals().find((r) => r.request.requestId === requestId);
 }
 
+/**
+ * Mark a persisted approval as consumed. Returns false if the record is
+ * missing, not approved, or already consumed (single-use guarantee).
+ */
+export function consumeApprovalRecord(requestId: string): boolean {
+  const all = loadApprovals();
+  const record = all.find((r) => r.request.requestId === requestId);
+  if (!record || !record.decision.approved || record.decision.consumedAt) {
+    return false;
+  }
+  record.decision.consumedAt = new Date().toISOString();
+  saveApprovals(all);
+  return true;
+}
+
 // ── Format ─────────────────────────────────────────────────────────────────
 
 export function formatApprovalsSummary(records: ApprovalRecord[]): string {

@@ -11,6 +11,41 @@ export interface PreFlightResult {
 }
 
 /**
+ * Guardian is devnet-only. An explicit opt-in is required to run against any
+ * other network or a known non-devnet RPC endpoint.
+ */
+export function checkNetworkSafety(
+  network: string,
+  rpcUrl: string,
+  allowNonDevnet = false,
+): { ok: boolean; message?: string } {
+  if (allowNonDevnet) return { ok: true };
+  if (network !== "devnet") {
+    return {
+      ok: false,
+      message:
+        `Guardian is devnet-only (SOLANA_NETWORK=${network}). ` +
+        `Set SOLANA_NETWORK=devnet, or explicitly opt in with ` +
+        `GUARDIAN_ALLOW_NON_DEVNET=true at your own risk.`,
+    };
+  }
+  try {
+    const host = new URL(rpcUrl).hostname.toLowerCase();
+    if (/(^|\.)api\.(mainnet-beta|testnet)\.solana\.com$/u.test(host)) {
+      return {
+        ok: false,
+        message:
+          `SOLANA_RPC_URL points at ${host} while SOLANA_NETWORK=devnet. ` +
+          `Use a devnet RPC or explicitly opt in with GUARDIAN_ALLOW_NON_DEVNET=true.`,
+      };
+    }
+  } catch {
+    return { ok: false, message: "SOLANA_RPC_URL is not a valid URL" };
+  }
+  return { ok: true };
+}
+
+/**
  * Final pre-flight safety checks run immediately before chain call.
  *
  * Checks:
@@ -40,13 +75,14 @@ export function runPreFlightGuard(
   };
 
   // ── 1. Network safety ────────────────────────────────────────────────────
-  if (config.solanaNetwork === "mainnet-beta") {
-    // Guardian MVP is devnet-only.
-    // This guard prevents accidental mainnet execution.
-    return fail(
-      "pre_flight_denied",
-      "Guardian MVP is devnet-only. Set SOLANA_NETWORK=devnet in .env."
-    );
+  const allowNonDevnet = (process.env.GUARDIAN_ALLOW_NON_DEVNET ?? "").toLowerCase() === "true";
+  const networkCheck = checkNetworkSafety(
+    config.solanaNetwork,
+    config.solanaRpcUrl,
+    allowNonDevnet,
+  );
+  if (!networkCheck.ok) {
+    return fail("pre_flight_denied", networkCheck.message ?? "Network not allowed");
   }
 
   // ── 2. SOL fee reserve ───────────────────────────────────────────────────

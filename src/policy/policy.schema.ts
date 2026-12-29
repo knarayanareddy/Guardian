@@ -64,7 +64,11 @@ export const PolicySchema = z.object({
   allowedMints: z
     .array(MintAddressSchema)
     .default([])
-    .describe("Whitelist of mint addresses the agent can interact with. Empty = all allowed."),
+    .describe("Whitelist of mint addresses the agent can interact with. Empty = none unless allowAnyMint=true."),
+  allowAnyMint: z
+    .boolean()
+    .default(false)
+    .describe("Explicitly allow any mint when allowedMints is empty. Default: false (deny)."),
   denyMints: z
     .array(MintAddressSchema)
     .default([])
@@ -97,7 +101,11 @@ export const PolicySchema = z.object({
   allowedDestinations: z
     .array(z.string())
     .default([])
-    .describe("Whitelist of allowed destination wallet addresses for transfers. Empty = any."),
+    .describe("Whitelist of allowed destination wallet addresses for transfers. Empty = none unless allowAnyDestination=true."),
+  allowAnyDestination: z
+    .boolean()
+    .default(false)
+    .describe("Explicitly allow any transfer destination when allowedDestinations is empty. Default: false (deny)."),
 
   // Allowed action types
   allowedActions: z
